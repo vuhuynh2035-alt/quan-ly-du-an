@@ -57,13 +57,13 @@ html[data-theme="light"]{color-scheme:light;
   --c-gantt-wk-line:rgba(26,111,212,.16);
   --c-gantt-lbl-divider:rgba(26,111,212,.38)}
 *{box-sizing:border-box;margin:0;padding:0}
-html{background:var(--c-bg);min-height:100%;min-height:100dvh;min-height:-webkit-fill-available;overscroll-behavior-y:none}
-body{font-family:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;min-height:100%;min-height:100dvh;min-height:-webkit-fill-available;
+html{background:var(--c-bg);min-height:100%;min-height:-webkit-fill-available;min-height:100dvh;overscroll-behavior-y:none}
+body{font-family:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;min-height:100%;min-height:-webkit-fill-available;min-height:100dvh;
   background:var(--c-bg);background:var(--c-bg-grad);background-attachment:fixed;color:var(--c-text);overflow-x:hidden;overscroll-behavior-y:none;
   padding-bottom:env(safe-area-inset-bottom,0px)}
 body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;background:var(--c-glow)}
 #view{color:var(--c-text)}
-#app{position:relative;z-index:1;max-width:1080px;margin:0 auto;padding:20px}
+#app{position:relative;z-index:1;width:100%;max-width:none;margin:0;padding:20px;min-height:100%;min-height:-webkit-fill-available;min-height:100dvh;box-sizing:border-box}
 
 .hdr{background:var(--chrome-hdr);
   border:1px solid var(--chrome-border);border-radius:20px;padding:22px 24px 18px;margin-bottom:20px;
@@ -1142,9 +1142,22 @@ html[data-theme="light"] .gantt-bar-label,html[data-theme="light"] .gantt-bar-me
 <link rel="icon" type="image/png" sizes="192x192" href="%APP_BASE%icon-192.png?v=__APP_BUILD__">
 <link rel="apple-touch-icon" sizes="180x180" href="%APP_BASE%apple-touch-icon.png?v=__APP_BUILD__">
 <meta name="theme-color" content="#1a6fd4" id="meta-theme-color">
-<meta name="app-build" content="133">
+<meta name="app-build" content="135">
 <script src="%APP_BASE%firebase-config.js"></script>
-<script>window.__CV3_SKIP_SEED=!!(window.FIREBASE_CONFIG&&window.FIREBASE_CONFIG.apiKey&&window.FIREBASE_CONFIG.apiKey!=="YOUR_API_KEY");</script>
+<!-- Backend: mặc định Firebase. Selfhost (Phase 2):
+  window.APP_BACKEND = 'selfhost';
+  window.SELFHOST_API = 'https://YOUR_HOST/api';
+  (có thể đặt trong firebase-config.js hoặc file config riêng trước bootstrap)
+-->
+<script>
+(function(){
+  var be=String(window.APP_BACKEND||"").trim().toLowerCase();
+  var fb=!!(window.FIREBASE_CONFIG&&window.FIREBASE_CONFIG.apiKey&&window.FIREBASE_CONFIG.apiKey!=="YOUR_API_KEY");
+  // selfhost chỉ skip seed khi đã có SELFHOST_API. Stub không sẵn sàng → giữ chế độ local có UI.
+  var selfOk=be==="selfhost"&&!!(window.SELFHOST_API&&String(window.SELFHOST_API).trim());
+  window.__CV3_SKIP_SEED=selfOk||fb;
+})();
+</script>
 </head>
 <body>
 <script>

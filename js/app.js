@@ -237,7 +237,8 @@ function companyWebsiteHref(url){
 var APP_BUILD=+(document.querySelector('meta[name="app-build"]')?.getAttribute("content")||0);
 var VER_MAJOR=1;
 var VER_TAG="-HP";
-function isLocalDev(){var h=location.hostname;return h==="localhost"||h==="127.0.0.1"||h==="[::1]"}
+function isNativeApp(){try{return !!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform())}catch(e){return false}}
+function isLocalDev(){if(isNativeApp())return false;var h=location.hostname;return h==="localhost"||h==="127.0.0.1"||h==="[::1]"}
 function loadPatch(){return loadWs("cv3_patch",0);}
 function remotePatchHint(){
   try{
@@ -393,7 +394,11 @@ function staffLevel(){
   if(g==="Hành chính")return "admin_hr";
   return "";
 }
-function hasFullUI(){return staffLevel()==="operate"||staffLevel()==="supervise"}
+function hasFullUI(){
+  // Offline / chưa đăng nhập cloud: quyền local đã bypass qua __CV3_SKIP_SEED — cần full tab (cfg) thay vì EMP trống.
+  if(!window.__CV3_SKIP_SEED&&!(S.auth&&S.auth.role))return true;
+  return staffLevel()==="operate"||staffLevel()==="supervise";
+}
 function canOperate(){return staffLevel()==="operate"}
 function isSuperviseOnly(){return staffLevel()==="supervise"}
 function isChiefOnly(){return staffLevel()==="chief"}
@@ -3618,7 +3623,8 @@ function attAtMs(r){
 function attRecordsToday(type){
   var me=S.auth.empId;
   if(!me)return [];
-  return (S.attendance||[]).filter(function(r){
+  // Gồm cả lượt chấm đang chờ gửi (offline) để không chấm trùng khi chưa có mạng.
+  return (S.attendance||[]).concat(window.__CV3_pendingAtt||[]).filter(function(r){
     return r.empId===me&&r.date===td()&&(!type||r.type===type);
   }).sort(function(a,b){return attAtMs(a)-attAtMs(b)});
 }
@@ -3688,6 +3694,11 @@ function attPunchDetailHTML(r){
   var h="";
   if(ev.flag!=="ok")h+=' <span style="color:'+attFlagColor(ev.flag)+'">· '+esc(ev.label)+'</span>';
   if((ev.needsReason||r.outsideWindow)&&r.lateReason)h+=' · <span style="color:#fbbf24">Giải trình: '+esc(r.lateReason)+'</span>';
+  if(r.geoFlag==="outside")h+=' · <span style="color:#f87171">📍 Ngoài công trường'+(r.siteDistanceM!=null?' (cách '+(r.siteDistanceM>=1000?(r.siteDistanceM/1000).toFixed(1)+' km':r.siteDistanceM+' m')+(r.siteName?' · '+esc(r.siteName):'')+')':'')+'</span>';
+  else if(r.geoFlag==="low-accuracy"||r.geoFlag==="stale")h+=' · <span style="color:#fbbf24">📍 GPS kém tin cậy'+(r.accuracy!=null?' (±'+r.accuracy+' m)':'')+'</span>';
+  else if(r.geoFlag==="no-site")h+=' · <span style="color:var(--c-muted)">📍 Chưa có toạ độ công trình để đối chiếu</span>';
+  if(r.offline)h+=' · <span style="color:#fbbf24">⏱ Chấm bù (offline)</span>';
+  if(r.lat!=null&&r.lng!=null)h+=' · <a href="https://www.google.com/maps?q='+r.lat+','+r.lng+'" target="_blank" rel="noopener" style="color:#38bdf8">Xem vị trí</a>';
   return h;
 }
 function attCycleNoticeHTML(c){
@@ -4126,7 +4137,7 @@ function empPushOk(empId){
   return !!(token&&typeof Notification!=="undefined"&&Notification.permission==="granted");
 }
 function empPushHint(empId){
-  if(isLocalDev())return "Đang chạy local (localhost) — dùng để test giao diện. Push khi đóng app cần bản HTTPS: quan-ly-du-an-7d651.web.app";
+  if(isLocalDev())return "Đang chạy local (localhost) — dùng để test giao diện. Push khi đóng app cần bản HTTPS: project.saigonref.com";
   if(!window.__CV3_SKIP_SEED)return "Chế độ offline — cần đăng nhập cloud để nhận thông báo.";
   if(!remindVapidOk())return remindVapidFailShort();
   if(empPushOk(empId))return "Đã bật — sẽ nhận push khi giám đốc giao việc mới / tin nhắn (kể cả khi đóng app). Số chưa đọc hiện trên icon nếu cài PWA (Android Chrome / desktop; iOS cần thêm Homescreen).";
@@ -5366,6 +5377,55 @@ function attModalShell(title,body,foot){
   var hd=title?'<div class="row" style="justify-content:space-between;margin-bottom:16px"><h3 style="font-size:18px;font-weight:700">'+title+'</h3><button type="button" class="x-btn" onclick="A.attCancel()">×</button></div>':"";
   return'<div class="overlay" onmousedown="A.ovDown(event)" onclick="A.attCancel(event)"><div class="modal att-modal" onclick="event.stopPropagation()">'+hd+body+(foot?'<div class="modal-foot" style="margin-top:16px"><div class="modal-foot-l">'+btn("btn-ghost","Huỷ","A.attCancel()")+'</div><div class="modal-foot-r">'+foot+'</div></div>':"")+'</div></div>';
 }
+var ATT_GPS_GOOD_M=30,ATT_GPS_MAX_M=100,_attGpsWatch=null,_attGpsTimer=null;
+function attGpsStop(){
+  if(_attGpsWatch!=null&&navigator.geolocation){try{navigator.geolocation.clearWatch(_attGpsWatch)}catch(e){}}
+  _attGpsWatch=null;
+  if(_attGpsTimer){clearTimeout(_attGpsTimer);_attGpsTimer=null;}
+}
+function attGpsStatusHTML(f){
+  f=f||{};
+  if(f.gpsErr)return '<span style="color:#f87171">✗ '+esc(f.gpsErr)+'</span> <button type="button" class="btn btn-ghost btn-sm" onclick="A.attGpsRetry()">Thử lại</button>';
+  if(f.lat==null)return '<span style="color:#fbbf24">⏳ Đang xác định vị trí GPS… (ra chỗ thoáng nếu lâu)</span>';
+  var acc=Math.round(f.accuracy||0);
+  if(f.accuracy!=null&&acc>ATT_GPS_MAX_M)return '<span style="color:#fbbf24">⚠ Vị trí kém chính xác (±'+acc+' m) — đang tìm tín hiệu tốt hơn…</span>';
+  return '<span style="color:#4ade80">✓ Đã xác định vị trí (±'+acc+' m)</span>';
+}
+function attGpsRefreshUI(){
+  var el=document.getElementById("att-gps-status");
+  if(el)el.innerHTML=attGpsStatusHTML(S.attFlow);
+}
+function attGpsStart(){
+  attGpsStop();
+  if(!S.attFlow)return;
+  S.attFlow=Object.assign({},S.attFlow,{lat:null,lng:null,accuracy:null,posAt:null,gpsErr:""});
+  if(!navigator.geolocation){
+    S.attFlow.gpsErr="Thiết bị không hỗ trợ GPS.";
+    attGpsRefreshUI();
+    return;
+  }
+  _attGpsWatch=navigator.geolocation.watchPosition(function(pos){
+    if(!S.attFlow||S.attFlow.step==="done"){attGpsStop();return;}
+    var c=pos.coords,cur=S.attFlow,acc=c.accuracy==null?9999:c.accuracy;
+    // Giữ kết quả chính xác nhất; chỉ thay khi tốt hơn hoặc vị trí cũ đã quá 20 giây.
+    if(cur.lat==null||acc<=(cur.accuracy==null?9999:cur.accuracy)||pos.timestamp-(cur.posAt||0)>20000){
+      S.attFlow=Object.assign({},cur,{lat:c.latitude,lng:c.longitude,accuracy:acc,posAt:pos.timestamp,gpsErr:""});
+    }
+    attGpsRefreshUI();
+    if(acc<=ATT_GPS_GOOD_M)attGpsStop();
+  },function(err){
+    if(!S.attFlow)return;
+    if(S.attFlow.lat!=null)return; // đã có 1 vị trí dùng được
+    var msg="Không lấy được vị trí.";
+    if(err&&err.code===1)msg="Chưa cho phép truy cập vị trí — bật Vị trí cho trình duyệt/ứng dụng trong Cài đặt rồi thử lại.";
+    else if(err&&err.code===2)msg="Không xác định được vị trí — bật GPS hoặc ra nơi thoáng.";
+    else if(err&&err.code===3)msg="Hết thời gian chờ GPS.";
+    S.attFlow=Object.assign({},S.attFlow,{gpsErr:msg});
+    attGpsRefreshUI();
+  },{enableHighAccuracy:true,maximumAge:0,timeout:30000});
+  // Dừng sau 60 giây để tiết kiệm pin, giữ kết quả tốt nhất.
+  _attGpsTimer=setTimeout(attGpsStop,60000);
+}
 function attModalHTML(){
   var f=S.attFlow||{};
   var type=f.type||"in";
@@ -5373,11 +5433,11 @@ function attModalHTML(){
   if(step==="done"){
     var lbl=type==="in"?"vào":"ra";
     var t=attFmtClock(f.doneAt||new Date());
-    return attModalShell("","<div class='att-done'><div class='att-done-icon'>✓</div><div class='att-done-title'>Chấm "+lbl+" hoàn tất</div><div class='att-done-time'>"+t+"</div><p class='att-done-hint'>Đã lưu vào báo cáo — không thể chỉnh sửa.</p></div>",btn("btn-primary","Xong","A.attDoneClose()"));
+    return attModalShell("","<div class='att-done'><div class='att-done-icon'>✓</div><div class='att-done-title'>Chấm "+lbl+" hoàn tất</div><div class='att-done-time'>"+t+"</div><p class='att-done-hint'>"+(f.queued?"⚠ Chưa có mạng — đã lưu trên máy, sẽ tự gửi khi có mạng (giữ nguyên giờ bạn bấm).":"Đã lưu vào báo cáo — không thể chỉnh sửa.")+"</p></div>",btn("btn-primary","Xong","A.attDoneClose()"));
   }
   if(step==="photo"){
     var hint=type==="in"?"Chụp <b>1 ảnh</b> nhà máy / công trường":"Chụp <b>ít nhất 3 ảnh</b> công việc đã làm xong";
-    var body='<div class="att-step-hint" style="font-size:15px;text-align:center;margin-bottom:18px;line-height:1.55">'+hint+'</div>';
+    var body='<div id="att-gps-status" class="att-gps-box" style="text-align:center;margin-bottom:12px;font-size:13px">'+attGpsStatusHTML(f)+'</div><div class="att-step-hint" style="font-size:15px;text-align:center;margin-bottom:18px;line-height:1.55">'+hint+'</div>';
     if(type==="in"){
       body+='<label class="att-camera-btn"><input type="file" id="att-photo-in" accept="image/*" capture="environment"><span>📷 Chụp ảnh</span></label><div id="att-preview-in" class="rpt-preview" style="justify-content:center"></div>';
     }else{
@@ -6729,8 +6789,70 @@ function vHist(){
 
 function btnSignOut(){return'<div class="divider"></div><div style="margin-top:16px">'+btn("btn-ghost","Đăng xuất","window.__CV3_signOut&&window.__CV3_signOut()")+'</div>';}
 function cfgSec(id,title,body){
-  var open=!!(S.cfgOpen&&S.cfgOpen[id]);
+  var forcedCloud=id==="cfg-cloud"||id==="gate-cloud"||id==="emp-cloud";
+  var st=forcedCloud?cloudStatusInfo():null;
+  var defOpen=forcedCloud&&!(st&&st.online&&S.auth&&S.auth.role);
+  var open=S.cfgOpen&&Object.prototype.hasOwnProperty.call(S.cfgOpen,id)?!!S.cfgOpen[id]:defOpen;
   return'<div class="cfg-acc'+(open?" open":"")+'"><button type="button" class="cfg-acc-hd" onclick="A.cfgTog(\''+id+'\')"><span class="cfg-acc-title">'+title+'</span><span class="cfg-acc-chev" aria-hidden="true">▾</span></button><div class="cfg-acc-bd">'+body+'</div></div>';
+}
+function cloudStatusInfo(){
+  var c=window.__CV3_CLOUD||null;
+  var fb=!!(window.FIREBASE_CONFIG&&window.FIREBASE_CONFIG.apiKey&&window.FIREBASE_CONFIG.apiKey!=="YOUR_API_KEY");
+  var be=String(window.APP_BACKEND||"firebase").trim().toLowerCase()||"firebase";
+  if(c)return{
+    online:!!c.online,
+    kind:c.kind||be,
+    reason:c.reason||"",
+    detail:c.detail||"",
+    canLogin:!!c.canLogin,
+    missingConfig:!!c.missingConfig||(be!=="selfhost"&&!fb),
+    selfhostStub:!!c.selfhostStub
+  };
+  return{
+    online:!!window.__CV3_SKIP_SEED&&fb,
+    kind:be,
+    reason:fb?"":"Thiếu cấu hình Firebase",
+    detail:fb?"":"Không có firebase-config.js hợp lệ trên server.",
+    canLogin:!!(window.__CV3_openAuth&&window.__CV3_SKIP_SEED&&fb),
+    missingConfig:!fb&&be!=="selfhost",
+    selfhostStub:be==="selfhost"&&!(window.SELFHOST_API&&String(window.SELFHOST_API).trim())
+  };
+}
+function cloudStatusBody(){
+  var st=cloudStatusInfo();
+  var authed=!!(S.auth&&S.auth.role);
+  var h='<div style="font-size:13px;line-height:1.55;color:var(--c-muted2)">';
+  if(st.online&&authed){
+    h+='<div style="color:#4ade80;font-weight:600;margin-bottom:8px">✓ Đã kết nối cloud</div>';
+    h+='<div>Backend: <b style="color:var(--c-text)">'+esc(st.kind)+'</b></div>';
+    h+='<div>Tài khoản: <b style="color:var(--c-text)">'+esc(authSessionLabel()||S.auth.username||"—")+'</b></div>';
+  }else if(st.online&&!authed){
+    h+='<div style="color:#fbbf24;font-weight:600;margin-bottom:8px">☁ Cloud sẵn sàng — chưa đăng nhập</div>';
+    h+='<p style="margin:8px 0 12px">Đăng nhập để tải dữ liệu đội từ server.</p>';
+    h+='<div class="row" style="gap:8px;flex-wrap:wrap">'+btn("btn-accent","Đăng nhập","A.openCloudAuth()")+'</div>';
+  }else{
+    h+='<div style="color:#f87171;font-weight:600;margin-bottom:8px">⚠ '+(esc(st.reason)||"Đang offline")+'</div>';
+    if(st.detail)h+='<p style="margin:8px 0 12px">'+esc(st.detail)+'</p>';
+    if(st.missingConfig){
+      h+='<ol style="margin:0 0 12px 18px;padding:0">';
+      h+='<li>Trên máy có Firebase: lấy <code>public/firebase-config.js</code></li>';
+      h+='<li>Chép vào thư mục deploy Nginx (cùng cấp <code>index.html</code>, thường dưới <code>/du-an/</code>)</li>';
+      h+='<li>Tải lại trang (có thể cần xoá cache / Hard refresh)</li>';
+      h+='</ol>';
+    }else if(st.selfhostStub){
+      h+='<p style="margin:0 0 12px">Selfhost cần <code>window.SELFHOST_API</code> (ví dụ <code>https://host/api</code>). Để dùng Firebase: đặt <code>APP_BACKEND=firebase</code> và kèm <code>firebase-config.js</code>.</p>';
+    }else{
+      h+='<p style="margin:0 0 12px">Dữ liệu hiện chỉ nằm trên trình duyệt này (localStorage), không đồng bộ đội.</p>';
+    }
+    h+='<div class="row" style="gap:8px;flex-wrap:wrap">'+btn("btn-primary","Tải lại trang","location.reload()")+btn("btn-ghost","Xem hướng dẫn kết nối","A.openCloudAuth()")+'</div>';
+  }
+  return h+'</div>';
+}
+function vSettingsUnauthed(){
+  return'<div class="emp-portal"><div class="emp-page-hd"><h2 class="emp-page-title">Cài đặt</h2></div><div class="cfg-wrap">'
+    +cfgSec("gate-cloud","Kết nối cloud",cloudStatusBody())
+    +cfgSec("gate-theme","Giao diện",themeModeBody())
+    +'</div></div>';
 }
 function vDirAccountFields(){
   var a=S.auth||{};
@@ -6749,7 +6871,7 @@ function vDirAccountFields(){
 }
 
 function vEmpSettings(){
-  if(!isEmp())return "";
+  if(!isEmp())return vSettingsUnauthed();
   var pwBody=''
     +fld("Mật khẩu hiện tại",pwInput("set-pw-cur",{autocomplete:"current-password",placeholder:"Nhập mật khẩu đang dùng"}))
     +fld("Mật khẩu mới",pwInput("set-pw",{autocomplete:"new-password",placeholder:"Tối thiểu 6 ký tự"}))
@@ -6758,6 +6880,7 @@ function vEmpSettings(){
   var pushBody=empPushBlockHTML(S.auth.empId||"");
   var acctBody=empAcctCardHTML()+btnSignOut();
   return'<div class="emp-portal"><div class="emp-page-hd"><h2 class="emp-page-title">Cài đặt</h2></div><div class="cfg-wrap">'
+    +cfgSec("emp-cloud","Kết nối cloud",cloudStatusBody())
     +cfgSec("emp-theme","Giao diện",themeModeBody())
     +cfgSec("emp-company","Thông tin công ty",companyInfoViewHTML())
     +cfgSec("emp-push","Thông báo nền",pushBody)
@@ -6818,6 +6941,11 @@ function vCfg(){
   var acctBody=vDirAccountFields()+'<div class="divider"></div><div class="row" style="gap:8px">'+btn("btn-primary","Lưu","A.saveDirProfile()")+btn("btn-ghost","Đăng xuất","window.__CV3_signOut&&window.__CV3_signOut()")+'</div>';
   var backupBody='<div style="background:rgba(74,222,128,.08);border:1px solid rgba(74,222,128,.25);border-radius:12px;padding:14px;margin-bottom:16px"><div style="font-size:13px;font-weight:600;color:#4ade80;margin-bottom:6px">Sao lưu cả 2 đội</div><div style="font-size:12px;color:var(--c-muted4);margin-bottom:3px">Phiên bản: <b style="color:#38bdf8;font-family:monospace">'+verStr()+'</b></div><div style="font-size:12px;color:var(--c-muted2)">Sao lưu gần nhất: <b style="color:var(--c-text);font-family:monospace">'+lastBk+'</b></div></div><div style="margin-bottom:14px"><div class="lab">Lịch sử 7 ngày gần nhất</div>'+(bkLog.length===0?'<div style="font-size:13px;color:var(--c-muted3)">Chưa có lịch sử.</div>':bkLog.slice().reverse().slice(0,7).map(function(b){return'<div class="li" style="font-size:13px;font-family:monospace;color:rgba(160,195,255,.7)">'+b+'</div>';}).join(""))+'</div><div class="divider"></div><div class="row" style="gap:8px;flex-wrap:wrap">'+btn("btn-ghost","⬇ Sao lưu 2 đội","A.exp()")+btn("btn-accent","⬆ Khôi phục từ file","A.imp()")+'<input type="file" id="bk-restore-file" accept="application/json,.json" style="display:none" onchange="A.impFile(this)"></div>';
   var h='<h2 style="font-size:20px;font-weight:700;margin-bottom:14px">Cài đặt</h2><div class="cfg-wrap">';
+  h+=cfgSec("cfg-cloud","Kết nối cloud",cloudStatusBody());
+  if(!(S.auth&&S.auth.role)){
+    h+=cfgSec("cfg-theme","Giao diện",themeModeBody());
+    return h+'</div>';
+  }
   h+=cfgSec("cfg-theme","Giao diện",themeModeBody());
   if(hasFullUI())h+=cfgSec("cfg-company","Thông tin công ty",companyInfoBody());
   if(hasFullUI())h+=cfgSec("cfg-acct","Tài khoản",acctBody);
@@ -6996,6 +7124,11 @@ window.A={
     }
   },
   cfgTog:function(id){S.cfgOpen=S.cfgOpen||{};S.cfgOpen[id]=!S.cfgOpen[id];render()},
+  openCloudAuth:function(){
+    if(typeof window.__CV3_openAuth==="function"){window.__CV3_openAuth();return;}
+    var st=cloudStatusInfo();
+    alert((st.reason||"Chưa kết nối cloud")+"\n\n"+(st.detail||"Cần firebase-config.js trên server rồi tải lại trang."));
+  },
   openFirebasePush:function(){window.open("https://console.firebase.google.com/project/quan-ly-du-an-7d651/settings/cloudmessaging","_blank","noopener");},
   saveVapid:function(){
     if(!dirGuard())return;
@@ -7384,22 +7517,20 @@ window.A={
     S.attFlow={type:type,step:"photo",lat:null,lng:null,punchId:String(Date.now()),needsReason:attNeedsReason(type,new Date())};
     render();
     setTimeout(initAttPreview,50);
-    if(navigator.geolocation){
-      navigator.geolocation.getCurrentPosition(function(pos){
-        if(!S.attFlow)return;
-        S.attFlow=Object.assign({},S.attFlow,{lat:pos.coords.latitude,lng:pos.coords.longitude});
-      },function(){},{enableHighAccuracy:true,timeout:15000,maximumAge:120000});
-    }
+    attGpsStart();
   },
   attCancel:function(ev){
     if(!overlayDismissOk(ev))return;
+    attGpsStop();
     S.attFlow=null;
     render();
   },
   attDoneClose:function(){
+    attGpsStop();
     S.attFlow=null;
     render();
   },
+  attGpsRetry:function(){attGpsStart();},
   attMonthPick:function(v){
     S.attMonth=v||attMonthKey();
     render();
@@ -7414,7 +7545,9 @@ window.A={
     if(!isEmp()||!S.attFlow)return;
     var f=S.attFlow;
     var punchId=f.punchId||String(Date.now());
-    var payload={type:f.type,date:td(),punchId:punchId,lat:f.lat,lng:f.lng};
+    if(f.lat==null||f.lng==null)return alert(f.gpsErr||"Chưa có vị trí GPS — chờ xác định vị trí (hoặc bấm «Thử lại») rồi gửi.");
+    if(f.accuracy!=null&&f.accuracy>ATT_GPS_MAX_M&&!confirm("Vị trí đang sai số lớn (±"+Math.round(f.accuracy)+" m) và sẽ bị đánh dấu «kém chính xác». Vẫn gửi?"))return;
+    var payload={type:f.type,date:td(),punchId:punchId,lat:f.lat,lng:f.lng,accuracy:f.accuracy,posAt:f.posAt,clientAt:new Date().toISOString()};
     if(f.type==="in"){
       var inp=document.getElementById("att-photo-in");
       if(!inp||!inp.files||!inp.files.length)return alert("Chụp 1 ảnh nhà máy / công trường.");
@@ -7437,7 +7570,8 @@ window.A={
     window.__CV3_submitAttendance(payload)
       .then(function(res){
         var doneAt=res&&res.at?new Date(res.at):new Date();
-        S.attFlow={type:f.type,step:"done",doneAt:doneAt.toISOString(),punchId:punchId};
+        attGpsStop();
+        S.attFlow={type:f.type,step:"done",doneAt:doneAt.toISOString(),punchId:punchId,queued:!!(res&&res.queued)};
         render();
       })
       .catch(function(e){
@@ -9634,6 +9768,10 @@ window.__CV3={
     updateRemindBadge();
     if(S.tab==="mywork"||S.tab==="chamcong")render();
   },
+  playWorkAlert:function(){
+    unlockAppAudio();
+    playBellSound();
+  },
   onReminderPush:function(payload){
     var body=(payload.notification&&payload.notification.body)||(payload.data&&payload.data.body)||"Đã đến giờ nhắc";
     var rid=(payload.data&&payload.data.reminderId)||"";
@@ -9672,6 +9810,21 @@ else{
   // Hiện UI từ localStorage ngay, không chờ Firebase module parse xong.
   try{window.__CV3.finishBoot();}catch(eBoot){}
 }
+window.addEventListener("cv3-att-queue",function(ev){
+  var d=(ev&&ev.detail)||{};
+  if(d.type==="error")showAppToast(d.text,"err");
+  else if(d.type==="sent")showAppToast(d.text,"info");
+  render();
+});
+window.addEventListener("cv3-open-from-push",function(ev){
+  var d=(ev&&ev.detail)||{},t=String(d.type||"");
+  if(t==="chat"){
+    if(d.chatType==="broadcast")S.pendingChatDm="broadcast";
+    else if(d.fromUid)S.pendingChatDm=String(d.fromUid);
+    if(typeof A!=="undefined"&&A.go)A.go("chat");
+  }else if(t==="reminder"){if(typeof A!=="undefined"&&A.go)A.go("lich");}
+  else if(t==="assignment"||t==="schedule"||t==="arrival"){if(typeof A!=="undefined"&&A.go)A.go("mywork");}
+});
 if("serviceWorker" in navigator){
   navigator.serviceWorker.addEventListener("message",function(ev){
     var p=ev&&ev.data;

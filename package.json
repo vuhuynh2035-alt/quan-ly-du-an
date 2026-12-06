@@ -1,7 +1,7 @@
 {
   "name": "dieu-phoi-doi-thi-cong",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.133.2",
   "type": "module",
   "scripts": {
     "version:bump": "node scripts/bump-app-version.js",
@@ -10,8 +10,9 @@
     "dev": "vite",
     "dev:host": "vite --host",
     "build": "vite build",
+    "check:firebase-config": "node scripts/check-firebase-config.cjs",
     "build:du-an": "vite build --base=/du-an/ --outDir dist-du-an --emptyOutDir",
-    "package:du-an": "npm run build:du-an && tar -a -cf du-an.zip -C dist-du-an .",
+    "package:du-an": "npm run check:firebase-config && npm run build:du-an && node -e \"var fs=require('fs'),p='dist-du-an/firebase-config.js';if(!fs.existsSync(p)||/YOUR_API_KEY/.test(fs.readFileSync(p,'utf8'))){console.error('dist-du-an thieu firebase-config.js hop le');process.exit(1)}\" && tar -a -cf du-an.zip -C dist-du-an .",
     "preview": "vite preview",
     "start": "node server.js",
     "deploy": "npm run build && npx -y firebase-tools@latest deploy",
@@ -21,13 +22,30 @@
     "deploy:storage-lifecycle": "node scripts/apply-storage-lifecycle.cjs",
     "deploy:photo-retention": "npx -y firebase-tools@latest deploy --only functions:purgeExpiredPhotos,storage && node scripts/apply-storage-lifecycle.cjs",
     "serve": "node server.js",
-    "test": "node scripts/test-app.cjs"
+    "test": "node scripts/test-app.cjs",
+    "docker:up": "docker compose up -d --build",
+    "docker:down": "docker compose down",
+    "selfhost:install": "npm install --prefix server",
+    "selfhost:start": "npm start --prefix server",
+    "selfhost:docker:up": "docker compose -f server/docker-compose.yml --project-directory server up -d --build",
+    "selfhost:docker:down": "docker compose -f server/docker-compose.yml --project-directory server down",
+    "migrate:export": "node scripts/migrate/export-firestore.js",
+    "migrate:import": "node scripts/migrate/import-sqlite.js",
+    "build:app": "vite build --base=/ --outDir dist-app --emptyOutDir",
+    "cap:sync": "npx cap sync android",
+    "apk": "npm run build:app && npx cap sync android && node scripts/assemble-apk.cjs",
+    "android": "npm run build:app && npx cap sync android && npx cap open android"
   },
   "dependencies": {
+    "@capacitor/android": "^8.6.2",
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/core": "^8.6.2",
+    "@capacitor/push-notifications": "^8.1.3",
     "express": "^5.3.0",
     "firebase": "^11.6.0"
   },
   "devDependencies": {
+    "@capacitor/cli": "^8.6.2",
     "vite": "^6.3.5"
   }
 }
