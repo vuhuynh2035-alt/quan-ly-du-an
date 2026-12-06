@@ -1,0 +1,86 @@
+{
+  "name": "dieu-phoi-doi-thi-cong",
+  "branch": "main",
+  "remote": "origin",
+  "tagPrefix": "v",
+  "versionFloor": "1.0.0",
+  "version": {
+    "source": "package.json",
+    "files": [
+      {
+        "path": "package.json",
+        "type": "json",
+        "key": "version"
+      }
+    ]
+  },
+  "liveVersions": [],
+  "actions": {
+    "deploy": {
+      "label": "Deploy",
+      "kind": "deploy",
+      "bump": true,
+      "steps": [
+        {
+          "cwd": ".",
+          "run": "npm run deploy"
+        }
+      ]
+    },
+    "deploy-hosting": {
+      "label": "Deploy hosting",
+      "kind": "deploy",
+      "bump": true,
+      "steps": [
+        {
+          "cwd": ".",
+          "run": "npm run deploy:hosting"
+        }
+      ]
+    },
+    "deploy-rules": {
+      "label": "Deploy rules",
+      "kind": "deploy",
+      "bump": false,
+      "steps": [
+        {
+          "cwd": ".",
+          "run": "npm run deploy:rules"
+        }
+      ]
+    },
+    "deploy-functions": {
+      "label": "Deploy functions",
+      "kind": "deploy",
+      "bump": false,
+      "steps": [
+        {
+          "cwd": ".",
+          "run": "npm run deploy:functions"
+        }
+      ]
+    },
+    "deploy-storage-lifecycle": {
+      "label": "Deploy storage lifecycle",
+      "kind": "deploy",
+      "bump": false,
+      "steps": [
+        {
+          "cwd": ".",
+          "run": "npm run deploy:storage-lifecycle"
+        }
+      ]
+    },
+    "deploy-photo-retention": {
+      "label": "Deploy photo retention",
+      "kind": "deploy",
+      "bump": false,
+      "steps": [
+        {
+          "cwd": ".",
+          "run": "npm run deploy:photo-retention"
+        }
+      ]
+    }
+  }
+}
