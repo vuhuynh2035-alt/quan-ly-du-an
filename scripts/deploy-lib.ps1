@@ -724,6 +724,7 @@ function Get-VersionLabel {
     if (Test-Path -LiteralPath $f) {
       try {
         $v = Get-Content -LiteralPath $f -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($v.version) { return [string]$v.version }
         return ("v1.{0:d3}" -f [int]$v.build)
       } catch { return $null }
     }
@@ -778,6 +779,8 @@ function Invoke-DeployCommands {
     $code = 0
     if ($scripts -contains "predeploy") {
       $code = Invoke-External -AllowFail -Command { npm run predeploy }
+    } elseif ($scripts -contains "build:gh") {
+      $code = Invoke-External -AllowFail -Command { npm run build:gh }
     } elseif ($scripts -contains "build") {
       $code = Invoke-External -AllowFail -Command { npm run build }
     } elseif ($scripts -contains "build:css") {

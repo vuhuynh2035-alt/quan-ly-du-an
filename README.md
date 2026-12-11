@@ -11,9 +11,10 @@ npm run dev
 
 ## Quy ước version
 
-- Mỗi lần chạy `npm run dev`, `npm run build`, `npm run deploy`, `npm run deploy:hosting` sẽ tự tăng build version.
-- Build được lưu ở `public/app-version.json` và tự đồng bộ vào thẻ `<meta name="app-build">` trong `index.html`.
-- Có thể tăng version thủ công bằng:
+- Version hiển thị lấy từ `package.json` (được đồng bộ với Git tag phát hành), không tự tăng theo số lần build.
+- Máy chủ HP dùng hậu tố `-HP` (`npm run build`, `npm run dev`); Firebase Hosting dùng hậu tố `-GH` (`npm run build:gh`, `npm run deploy:hosting`).
+- Số build trong `public/app-version.json` được suy ra từ version để kiểm tra cập nhật, nên hai môi trường cùng version có cùng số build.
+- Đồng bộ metadata theo version hiện tại bằng:
 
 ```powershell
 npm run version:bump

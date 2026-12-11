@@ -15,6 +15,14 @@ function readAppBuild() {
   }
 }
 
+function readAppVersion() {
+  const data = JSON.parse(fs.readFileSync(versionFile, "utf8"));
+  if (typeof data.version !== "string" || !data.version) {
+    throw new Error(`Missing app version in ${versionFile}`);
+  }
+  return data.version;
+}
+
 let appBase = "/";
 let outDirAbs = path.join(root, "dist");
 
@@ -61,6 +69,7 @@ export default defineConfig({
           const build = String(readAppBuild());
           return html
             .replace(/(<meta name="app-build" content=")[^"]*(")/i, `$1${build}$2`)
+            .replace(/(<meta name="app-version" content=")[^"]*(")/i, `$1${readAppVersion()}$2`)
             .replace(/__APP_BUILD__/g, build)
             .replace(/%APP_BASE%/g, appBase);
         },

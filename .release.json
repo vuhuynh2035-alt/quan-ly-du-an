@@ -25,7 +25,7 @@
       "steps": [
         {
           "cwd": ".",
-          "run": "npx vite build && npx -y firebase-tools@latest deploy --only hosting"
+          "run": "npm run build:gh && npx -y firebase-tools@latest deploy --only hosting"
         }
       ]
     },
@@ -44,7 +44,7 @@
       "steps": [
         {
           "cwd": ".",
-          "run": "npx vite build && npx -y firebase-tools@latest deploy"
+          "run": "npm run build:gh && npx -y firebase-tools@latest deploy"
         }
       ]
     },
@@ -188,7 +188,7 @@
         },
         {
           "cwd": ".",
-          "run": "npx vite build && npx -y firebase-tools@latest deploy"
+          "run": "npm run build:gh && npx -y firebase-tools@latest deploy"
         }
       ]
     }

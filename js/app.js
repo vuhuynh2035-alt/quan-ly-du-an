@@ -235,8 +235,7 @@ function companyWebsiteHref(url){
   return"https://"+u;
 }
 var APP_BUILD=+(document.querySelector('meta[name="app-build"]')?.getAttribute("content")||0);
-var VER_MAJOR=1;
-var VER_TAG="-HP";
+var APP_VERSION=(document.querySelector('meta[name="app-version"]')?.getAttribute("content")||"v1.0.0-HP");
 function isNativeApp(){try{return !!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform())}catch(e){return false}}
 function isLocalDev(){if(isNativeApp())return false;var h=location.hostname;return h==="localhost"||h==="127.0.0.1"||h==="[::1]"}
 function loadPatch(){return loadWs("cv3_patch",0);}
@@ -253,7 +252,7 @@ function bumpPatch(){
   return p;
 }
 function appUrl(p){return(window.__APP_BASE__||"/")+p;}
-function verStr(){return"v"+VER_MAJOR+"."+String(APP_BUILD).padStart(3,"0")+VER_TAG;}
+function verStr(){return APP_VERSION;}
 function checkAppUpdate(){
   if(isLocalDev())return;
   fetch(appUrl("app-version.json?_="+Date.now()),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(v){
@@ -262,8 +261,8 @@ function checkAppUpdate(){
     var bar=document.createElement("div");
     bar.id="update-bar";
     bar.style.cssText="position:fixed;bottom:max(12px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:9999;padding:12px 18px;border-radius:12px;background:linear-gradient(135deg,#1a6fd4,#0d4fa0);color:#fff;font-size:14px;box-shadow:0 8px 24px rgba(0,0,0,.35);display:flex;gap:14px;align-items:center;flex-wrap:wrap;max-width:min(96vw,420px)";
-    var tag=(v.tag?("-"+v.tag):VER_TAG);
-    bar.innerHTML='<span>🚀 Đã có phiên bản cập nhật <b>v'+VER_MAJOR+"."+String(v.build).padStart(3,"0")+tag+'</b>!</span><button type="button" class="btn btn-accent btn-sm" style="background:#4ade80;color:#000" onclick="window.location.href=window.location.href.split(\'?\')[0]+\'?_v=\'+Date.now()">Tải lại trang</button>';
+    var updateVersion=v.version||("v1."+String(v.build).padStart(3,"0")+(v.tag?("-"+v.tag):""));
+    bar.innerHTML='<span>🚀 Đã có phiên bản cập nhật <b>'+updateVersion+'</b>!</span><button type="button" class="btn btn-accent btn-sm" style="background:#4ade80;color:#000" onclick="window.location.href=window.location.href.split(\'?\')[0]+\'?_v=\'+Date.now()">Tải lại trang</button>';
     document.body.appendChild(bar);
   }).catch(function(){});
 }
@@ -2650,11 +2649,11 @@ function loadWs(base,fb){
 function ps2Ws(base,v){ps2(wsKey(base),v)}
 function applyTheme(t){
   t=t||(S&&S.cfg&&S.cfg.theme)||"dark";
-  if(t!=="light")t="dark";
+  if(t!=="light"&&t!=="premium")t="dark";
   if(S&&S.cfg)S.cfg.theme=t;
   document.documentElement.setAttribute("data-theme",t);
   var meta=document.getElementById("meta-theme-color");
-  if(meta)meta.setAttribute("content",t==="light"?"#1a6fd4":"#1a6fd4");
+  if(meta)meta.setAttribute("content",t==="premium"?"#1756a4":"#1a6fd4");
 }
 function themeModeBody(){
   var t=(S.cfg&&S.cfg.theme)||"dark";
@@ -2662,6 +2661,7 @@ function themeModeBody(){
     +'<div class="theme-toggle">'
     +'<button type="button" class="theme-opt'+(t==="dark"?" active":"")+'" onclick="A.setTheme(\'dark\')">🌙 Tối</button>'
     +'<button type="button" class="theme-opt'+(t==="light"?" active":"")+'" onclick="A.setTheme(\'light\')">☀️ Sáng</button>'
+    +'<button type="button" class="theme-opt'+(t==="premium"?" active":"")+'" onclick="A.setTheme(\'premium\')">✨ Cao cấp</button>'
     +'</div>';
 }
 var _lsEmp=load("cv3_e",[]);
@@ -9284,7 +9284,7 @@ window.A={
   wl:function(k,v){if(!canManageStaff())return;S.cfg[k]=Number(v);var sw=(S.cfg.wP+S.cfg.wA+S.cfg.wS)||1;["wP","wA","wS"].forEach(function(kk){var el=document.getElementById("w_"+kk);if(el)el.textContent=Math.round(S.cfg[kk]/sw*100)+"%"})},
   ns:function(k,v){if(!canManageStaff())return;S.cfg[k]=Number(v);sv()},
   ss:function(k,v){if(!staffGuard())return;S.cfg[k]=v;sv();render()},
-  setTheme:function(t){if(t!=="light"&&t!=="dark")return;S.cfg.theme=t;applyTheme(t);sv();if(S.tab==="cfg"||S.tab==="settings")render()},
+  setTheme:function(t){if(t!=="light"&&t!=="dark"&&t!=="premium")return;S.cfg.theme=t;applyTheme(t);sv();if(S.tab==="cfg"||S.tab==="settings")render()},
   exp:function(){if(!canManageStaff())return alert("Chỉ giám đốc được sao lưu dữ liệu.");doBackup(false);},
   imp:function(){
     if(!canManageStaff())return alert("Chỉ giám đốc được khôi phục dữ liệu.");
