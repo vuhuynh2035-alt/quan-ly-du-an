@@ -87,7 +87,7 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;bac
 #view{color:var(--c-text)}
 #app{position:relative;z-index:1;width:100%;max-width:none;margin:0;padding:20px;min-height:100%;min-height:-webkit-fill-available;min-height:100dvh;box-sizing:border-box}
 
-.hdr{background:var(--chrome-hdr);
+.hdr{background:var(--chrome-tabs);
   border:1px solid var(--chrome-border);border-radius:20px;padding:22px 24px 18px;margin-bottom:20px;
   backdrop-filter:blur(20px) saturate(180%);-webkit-backdrop-filter:blur(20px) saturate(180%);
   box-shadow:var(--chrome-hdr-shadow);
@@ -146,14 +146,14 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;bac
 .org-part-bar{display:none;margin:0 0 12px;padding:0}
 .org-part-bar.show{display:block}
 .org-part-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.org-part-card{appearance:none;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);border-radius:12px;padding:10px 12px;cursor:pointer;text-align:left;color:inherit;transition:border-color .15s,background .15s,transform .15s;min-height:0}
-.org-part-card:hover{border-color:rgba(251,191,36,.4);background:rgba(251,191,36,.08);transform:translateY(-1px)}
-.org-part-card.on{border-color:rgba(251,191,36,.65);background:linear-gradient(145deg,rgba(251,191,36,.22),rgba(251,191,36,.08));box-shadow:0 6px 18px rgba(0,0,0,.25)}
+.org-part-card{appearance:none;border:1px solid rgba(255,255,255,.2);background:var(--chrome-tabs);border-radius:12px;padding:10px 12px;cursor:pointer;text-align:left;color:#fff;transition:border-color .15s,background .15s,transform .15s;min-height:0}
+.org-part-card:hover{border-color:rgba(255,255,255,.45);background:var(--chrome-hdr);transform:translateY(-1px)}
+.org-part-card.on{border-color:rgba(255,255,255,.5);background:var(--chrome-hdr);box-shadow:0 6px 18px rgba(0,0,0,.25)}
 .org-part-card:disabled,.org-part-card.is-switching{opacity:.72;cursor:wait;transform:none}
 .org-part-card.is-switching:not([aria-busy="true"]){cursor:pointer}
-.org-part-card-kicker{font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--c-muted4);margin-bottom:2px}
-.org-part-card-title{font-size:15px;font-weight:800;color:#fde68a;margin:0}
-.org-part-card.on .org-part-card-title{color:#fff8c0}
+.org-part-card-kicker{font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:rgba(255,255,255,.78);margin-bottom:2px}
+.org-part-card-title{font-size:15px;font-weight:800;color:#fff;margin:0}
+.org-part-card.on .org-part-card-title{color:#fff}
 .org-part-single{display:none;align-items:center;gap:8px;padding:8px 12px;border-radius:12px;background:rgba(251,191,36,.08);border:1px solid rgba(251,191,36,.25);font-size:13px;color:#fde68a;font-weight:700;margin-bottom:12px}
 .org-part-single.show{display:flex}
 @media(max-width:480px){
@@ -168,11 +168,13 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;bac
   .hdr{padding:14px 12px 12px;margin-bottom:14px}
   .hdr-inner{padding:4px 0 2px}
   .hdr-row{justify-content:flex-start;padding:0 72px 0 0;min-height:26px}
-  .hdr-row+.hdr-row{margin-top:6px;min-height:auto;align-items:flex-start}
+  .hdr-row+.hdr-row{margin-top:8px;min-height:auto;align-items:center;justify-content:space-between;gap:8px;padding:0;flex-wrap:wrap}
+  .hdr-row+.hdr-row .hdr-title-text{flex:1 1 130px;min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+  .hdr-row+.hdr-row .hdr-row-r{position:static;top:auto;right:auto;transform:none;flex:0 1 auto;gap:6px}
   .saree-logo{font-size:30px;letter-spacing:.14em;padding-left:0}
-  .hdr-title-text{font-size:11px;letter-spacing:.06em;padding-left:0;text-align:left;white-space:nowrap;line-height:1.3;align-self:flex-start;max-width:calc(100% - 4px)}
+  .hdr-title-text{font-size:11px;letter-spacing:.04em;padding-left:0;text-align:left;white-space:normal;line-height:1.3;align-self:center}
   .hdr-title-org{display:none}
-  .hdr-row:nth-child(2) .hdr-title-text{transform:translateX(20px)}
+  .hdr-row:nth-child(2) .hdr-title-text{transform:none}
   .hdr-bell-btn{width:36px;height:36px;border-radius:10px}
   .hdr-bell-icon{font-size:19px}
   .hdr-undo-icon{width:19px;height:19px}
@@ -419,6 +421,12 @@ html[data-theme="light"] .tab.active{color:#fff}
 .stat-row{display:flex;align-items:baseline;gap:clamp(6px,2vw,12px);min-width:0;width:100%}
 .stat-n{font-size:clamp(22px,6vw,32px);font-weight:800;font-family:'Inter',sans-serif;letter-spacing:-.03em;line-height:1;flex-shrink:0}
 .stat-l{font-size:clamp(12px,3.2vw,16px);font-weight:600;color:var(--c-muted);text-transform:none;letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}
+@media(max-width:640px){
+  .stat-card{padding:10px 12px}
+  .stat-row{gap:6px}
+  .stat-n{font-size:clamp(18px,5vw,22px)}
+  .stat-l{font-size:clamp(11px,3vw,13px)}
+}
 
 .btn{position:relative;overflow:hidden;cursor:pointer;font-family:'Inter',sans-serif;font-weight:600;letter-spacing:.01em;border-radius:12px;border:none;z-index:50;
   transition:transform .17s cubic-bezier(.22,.68,0,1.2),box-shadow .17s ease,filter .17s ease}
@@ -1224,7 +1232,7 @@ html[data-theme="light"] .gantt-bar-label,html[data-theme="light"] .gantt-bar-me
 <link rel="apple-touch-icon" sizes="180x180" href="%APP_BASE%apple-touch-icon.png?v=__APP_BUILD__">
 <meta name="theme-color" content="#1a6fd4" id="meta-theme-color">
 <meta name="app-build" content="1133008">
-<meta name="app-version" content="v1.133.8-HP">
+<meta name="app-version" content="v1.133.8-GH">
 <script src="%APP_BASE%firebase-config.js"></script>
 <!-- Backend: mặc định Firebase. Selfhost (Phase 2):
   window.APP_BACKEND = 'selfhost';
